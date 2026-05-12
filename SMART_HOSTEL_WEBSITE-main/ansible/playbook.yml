@@ -1,0 +1,72 @@
+---
+- name: Deploy Smart Hostel App
+  hosts: webservers
+  become: yes
+
+  vars:
+    docker_image: "zoyah222/smart-hostel:latest"
+    container_name: "smart-hostel"
+    app_port: 3000
+    mongodb_uri: "{{ lookup('env', 'MONGODB_URI') }}"
+    jwt_secret: "{{ lookup('env', 'JWT_SECRET') }}"
+
+  tasks:
+
+    - name: Install required packages
+      apt:
+        name: [apt-transport-https, ca-certificates, curl, software-properties-common]
+        state: present
+        update_cache: yes
+
+    - name: Add Docker GPG key
+      apt_key:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        state: present
+
+    - name: Add Docker repository
+      apt_repository:
+        repo: deb https://download.docker.com/linux/ubuntu focal stable
+        state: present
+
+    - name: Install Docker
+      apt:
+        name: docker-ce
+        state: present
+        update_cache: yes
+
+    - name: Start and enable Docker
+      service:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Pull latest Docker image
+      docker_image:
+        name: "{{ docker_image }}"
+        source: pull
+        force_source: yes
+
+    - name: Stop existing container
+      docker_container:
+        name: "{{ container_name }}"
+        state: stopped
+      ignore_errors: yes
+
+    - name: Remove existing container
+      docker_container:
+        name: "{{ container_name }}"
+        state: absent
+      ignore_errors: yes
+
+    - name: Run new container
+      docker_container:
+        name: "{{ container_name }}"
+        image: "{{ docker_image }}"
+        state: started
+        restart_policy: always
+        ports:
+          - "80:{{ app_port }}"
+        env:
+          PORT: "{{ app_port }}"
+          MONGODB_URI: "{{ mongodb_uri }}"
+          JWT_SECRET: "{{ jwt_secret }}"
